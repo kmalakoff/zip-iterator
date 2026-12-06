@@ -143,10 +143,7 @@ function checkToolAvailable(checkCmd: string, callback: (available: boolean) => 
 describe('Comparison - zip-iterator vs native unzip', () => {
   let toolAvailable = false;
 
-  before(function (done) {
-    // Increase timeout for this test (downloading and extracting large archive)
-    this.timeout(120000);
-
+  before((done) => {
     // Check if native unzip is available
     checkToolAvailable('which unzip', (available) => {
       toolAvailable = available;

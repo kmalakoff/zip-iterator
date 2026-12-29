@@ -42,7 +42,7 @@ import { DeflateStreamHandler } from './compression/DeflateStream.ts';
 import { StoreHandler } from './compression/StoreStream.ts';
 import type { CompressionHandler } from './compression/types.ts';
 import * as C from './constants.ts';
-import { findDeflateBoundary, findStoreDataEnd, getSafetyBufferSize } from './DataDescriptorParser.ts';
+import { findDescriptorBoundary, findStoreDataEnd, getSafetyBufferSize } from './DataDescriptorParser.ts';
 import { createEntryStream, emitErrorToStream, emitStreamError } from './EntryEmitter.ts';
 import { type LocalFileHeader, parseDataDescriptor, parseLocalFileHeader } from './headers.ts';
 
@@ -95,6 +95,7 @@ export default class ZipExtract extends EventEmitter {
   private compressedChunksSize: number;
   // Running CRC for data descriptor entries
   private runningCrc: number;
+  private storeBytesEmitted: number;
   // Expected CRC from header
   private expectedCrc: number;
 
@@ -112,6 +113,7 @@ export default class ZipExtract extends EventEmitter {
     this.compressedChunks = null;
     this.compressedChunksSize = 0;
     this.runningCrc = 0;
+    this.storeBytesEmitted = 0;
     this.expectedCrc = 0;
   }
 
@@ -376,6 +378,7 @@ export default class ZipExtract extends EventEmitter {
 
     // Initialize CRC state
     this.runningCrc = 0;
+    this.storeBytesEmitted = 0;
     this.expectedCrc = header.crc32;
 
     // For data descriptor entries, we need to buffer for boundary scanning
@@ -535,7 +538,7 @@ export default class ZipExtract extends EventEmitter {
 
     // Find boundary using DataDescriptorParser
     const isZip64 = this.currentHeader?.isZip64 ?? false;
-    const boundary = findDeflateBoundary(combined, isZip64);
+    const boundary = findDescriptorBoundary(combined, isZip64);
 
     if (!boundary) {
       // No boundary found yet - keep buffering
@@ -593,7 +596,7 @@ export default class ZipExtract extends EventEmitter {
    */
   private processStoreDataDescriptor(): boolean {
     const isZip64 = this.currentHeader?.isZip64 ?? false;
-    const dataEnd = findStoreDataEnd(this.buffer, isZip64);
+    const dataEnd = findStoreDataEnd(this.buffer, isZip64, this.storeBytesEmitted);
 
     if (dataEnd < 0) {
       // Haven't found end yet - emit all but a safety buffer
@@ -602,6 +605,7 @@ export default class ZipExtract extends EventEmitter {
       if (this.buffer.length > safetyBuffer) {
         const toEmit = this.buffer.length - safetyBuffer;
         const chunk = this.buffer.consume(toEmit);
+        this.storeBytesEmitted += chunk.length;
         // Track CRC as data is emitted
         if (this.options.verifyCrc !== false) {
           this.runningCrc = crc32(chunk, this.runningCrc);
@@ -685,6 +689,7 @@ export default class ZipExtract extends EventEmitter {
 
     // Reset CRC state
     this.runningCrc = 0;
+    this.storeBytesEmitted = 0;
     this.expectedCrc = 0;
 
     this.currentHeader = null;

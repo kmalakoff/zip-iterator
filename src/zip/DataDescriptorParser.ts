@@ -62,22 +62,21 @@ function readDescriptorCompressedSize(combined: Buffer, offset: number, isZip64:
 }
 
 /**
- * Find the boundary for DEFLATE data with data descriptor
+ * Find where an entry's data ends and its data descriptor begins
  *
- * Scans for structure signatures (local header, central directory)
- * that indicate where the compressed data ends. The data descriptor
- * is located immediately before these signatures.
+ * Scans for structure signatures (local header, central directory) that follow
+ * the descriptor. Entry data can itself contain those signatures (for example
+ * a nested zip), so a candidate is only accepted when the descriptor in front
+ * of it records a compressed size equal to the number of data bytes before the
+ * descriptor. For STORE data the compressed size is the uncompressed size, so
+ * the same check applies.
  *
- * Compressed data can itself contain those signatures (for example a nested
- * zip stored in deflate "stored" blocks), so a candidate is only accepted when
- * the descriptor in front of it records a compressed size equal to the number
- * of bytes before the descriptor.
- *
- * @param combined Combined buffer of all compressed chunks
+ * @param combined Buffered bytes, starting `consumed` bytes into the entry data
  * @param isZip64 Whether this is a ZIP64 entry (affects descriptor size)
- * @returns Boundary result or null if not found yet
+ * @param consumed Entry data bytes that precede `combined` (already emitted)
+ * @returns Boundary result (dataEnd relative to `combined`) or null if not found yet
  */
-export function findDeflateBoundary(combined: Buffer, isZip64: boolean): BoundaryResult | null {
+export function findDescriptorBoundary(combined: Buffer, isZip64: boolean, consumed = 0): BoundaryResult | null {
   const descSize = isZip64 ? C.ZIP64_DATA_DESCRIPTOR_SIZE : C.DATA_DESCRIPTOR_SIZE;
 
   let boundaryPos = indexOfStructureSignature(combined, 0);
@@ -90,18 +89,18 @@ export function findDeflateBoundary(combined: Buffer, isZip64: boolean): Boundar
       combined[sigStart + 1] === C.SIG_DATA_DESCRIPTOR[1] &&
       combined[sigStart + 2] === C.SIG_DATA_DESCRIPTOR[2] &&
       combined[sigStart + 3] === C.SIG_DATA_DESCRIPTOR[3] &&
-      readDescriptorCompressedSize(combined, sigStart + C.SIGNATURE_SIZE, isZip64) === sigStart
+      readDescriptorCompressedSize(combined, sigStart + C.SIGNATURE_SIZE, isZip64) === consumed + sigStart
     ) {
       return { dataEnd: sigStart, hasSignature: true };
     }
 
     // Descriptor without a signature
     const plainStart = boundaryPos - descSize;
-    if (plainStart >= 0 && readDescriptorCompressedSize(combined, plainStart, isZip64) === plainStart) {
+    if (plainStart >= 0 && readDescriptorCompressedSize(combined, plainStart, isZip64) === consumed + plainStart) {
       return { dataEnd: plainStart, hasSignature: false };
     }
 
-    // Signature inside the compressed data - keep looking
+    // Signature inside the entry data - keep looking
     boundaryPos = indexOfStructureSignature(combined, boundaryPos + 1);
   }
 
@@ -111,41 +110,14 @@ export function findDeflateBoundary(combined: Buffer, isZip64: boolean): Boundar
 /**
  * Find the end of STORE data with data descriptor
  *
- * STORE data has no internal end markers, so we scan for:
- * 1. Data descriptor signature
- * 2. Next local header (descriptor might not have signature)
- *
- * @param buffer The buffer to scan
+ * @param buffer Unemitted entry bytes
  * @param isZip64 Whether this is a ZIP64 entry
+ * @param consumed Entry data bytes already emitted before `buffer`
  * @returns Position where data ends, or -1 if not found
  */
-export function findStoreDataEnd(buffer: BufferList, isZip64: boolean): number {
-  // Look for data descriptor signature
-  const descriptorPos = buffer.indexOf(C.SIG_DATA_DESCRIPTOR);
-
-  // Also look for next local header as a boundary
-  const nextHeaderPos = buffer.indexOf(C.SIG_LOCAL_FILE);
-
-  // Determine where data ends
-  let dataEnd = -1;
-
-  if (descriptorPos >= 0) {
-    dataEnd = descriptorPos;
-  }
-
-  if (nextHeaderPos >= 0) {
-    // If we found a header before descriptor, the descriptor might not have signature
-    if (dataEnd < 0 || nextHeaderPos < dataEnd) {
-      // Try to find descriptor without signature before the header
-      const descSize = isZip64 ? C.ZIP64_DATA_DESCRIPTOR_SIZE : C.DATA_DESCRIPTOR_SIZE;
-
-      if (nextHeaderPos >= descSize) {
-        dataEnd = nextHeaderPos - descSize;
-      }
-    }
-  }
-
-  return dataEnd;
+export function findStoreDataEnd(buffer: BufferList, isZip64: boolean, consumed: number): number {
+  const boundary = findDescriptorBoundary(buffer.slice(0, buffer.length), isZip64, consumed);
+  return boundary ? boundary.dataEnd : -1;
 }
 
 /**

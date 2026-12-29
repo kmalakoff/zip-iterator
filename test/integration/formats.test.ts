@@ -205,6 +205,72 @@ describe('formats', () => {
     });
   });
 
+  describe('data descriptor (STORE) with zip signatures in the data', () => {
+    // The nested zip carries PK local headers and PK\x07\x08 descriptors inside a STORE entry
+    // that itself has a data descriptor; none of them may end the entry early.
+    function extractNested(zipPath: string, expectedEntries: string, done: (err?: Error) => void): void {
+      const extractDir = path.join(FORMATS_TMP, `nested-store-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+      const zip = new ZipIterator(zipPath);
+      const paths: string[] = [];
+
+      mkdirp(extractDir, (mkErr) => {
+        if (mkErr) return done(mkErr);
+        zip.forEach(
+          (entry, next) => {
+            paths.push(entry.path);
+            entry.create(extractDir, {}, (err?: Error | null) => next(err || undefined));
+          },
+          { callbacks: true },
+          (err): void => {
+            if (err) return done(err);
+            try {
+              assert.strictEqual(paths.join(','), expectedEntries);
+              const source = fs.readFileSync(path.join(DATA_DIR, 'nested-zip-store-source.zip'));
+              assert.strictEqual(fs.readFileSync(path.join(extractDir, 'inner', 'nested.zip')).toString('hex'), source.toString('hex'));
+              assert.strictEqual(fs.readFileSync(path.join(extractDir, 'after.txt')).toString(), 'after entry\n');
+              done();
+            } catch (e) {
+              done(e as Error);
+            }
+          }
+        );
+      });
+    }
+
+    it('should not end the entry at a signature inside the data', (done) => {
+      extractNested(path.join(DATA_DIR, 'nested-zip-store-data-descriptor.zip'), 'inner/nested.zip,after.txt', done);
+    });
+
+    it('should not end the entry at a signature inside the data of a ZIP64 entry', (done) => {
+      extractNested(path.join(DATA_DIR, 'nested-zip-store-data-descriptor-zip64.zip'), 'inner/nested.zip,after.txt', done);
+    });
+
+    it('should not end the entry at a signature inside the data without the descriptor signature', (done) => {
+      const archive = fs.readFileSync(path.join(DATA_DIR, 'nested-zip-store-data-descriptor.zip'));
+      const outerSizes = [fs.statSync(path.join(DATA_DIR, 'nested-zip-store-source.zip')).size, 'after entry\n'.length];
+      const out: Buffer[] = [];
+      let at = 0;
+      // Drop the optional PK\x07\x08 from the two outer entries' descriptors (matched by size)
+      for (let i = 0; i < archive.length - 4; i++) {
+        const isDescriptor = archive[i] === 0x50 && archive[i + 1] === 0x4b && archive[i + 2] === 0x07 && archive[i + 3] === 0x08;
+        const next = i + 16;
+        const followedByStructure = archive[next] === 0x50 && archive[next + 1] === 0x4b && (archive[next + 2] === 0x03 || archive[next + 2] === 0x01);
+        if (isDescriptor && followedByStructure && outerSizes.indexOf(archive.readUInt32LE(i + 8)) >= 0) {
+          out.push(archive.slice(at, i));
+          at = i + 4;
+        }
+      }
+      out.push(archive.slice(at));
+      assert.ok(out.length > 1);
+      const stripped = path.join(FORMATS_TMP, `nested-store-nosig-${Date.now()}.zip`);
+      mkdirp(FORMATS_TMP, (mkErr) => {
+        if (mkErr) return done(mkErr);
+        fs.writeFileSync(stripped, Buffer.concat(out));
+        extractNested(stripped, 'inner/nested.zip,after.txt', done);
+      });
+    });
+  });
+
   describe('data descriptor (STORE)', () => {
     it('should extract STORE with data descriptor and correct content', (done) => {
       extractAndCollect(path.join(DATA_DIR, 'store-data-descriptor.zip'), (err, results) => {

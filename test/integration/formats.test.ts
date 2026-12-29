@@ -173,6 +173,38 @@ describe('formats', () => {
     });
   });
 
+  describe('data descriptor (DEFLATE) containing a nested zip', () => {
+    // Incompressible nested zip data is emitted as stored deflate blocks, so the
+    // nested archive's PK signatures appear inside the compressed stream (#72)
+    it('should not mistake signatures inside compressed data for the end of the entry', (done) => {
+      const extractDir = path.join(FORMATS_TMP, 'nested-zip-extract');
+      const zip = new ZipIterator(path.join(DATA_DIR, 'nested-zip-data-descriptor.zip'));
+      const paths: string[] = [];
+
+      mkdirp(extractDir, (mkErr) => {
+        if (mkErr) return done(mkErr);
+
+        zip.forEach(
+          (entry, next) => {
+            paths.push(entry.path);
+            entry.create(extractDir, {}, (err?: Error | null) => {
+              if (err) return next(err);
+              next();
+            });
+          },
+          { callbacks: true },
+          (err): void => {
+            if (err) return done(err);
+            assert.strictEqual(paths.join(','), 'inner/svd_data.zip,after.txt');
+            assert.strictEqual(fs.statSync(path.join(extractDir, 'inner', 'svd_data.zip')).size, 20114);
+            assert.strictEqual(fs.readFileSync(path.join(extractDir, 'after.txt')).toString(), 'after entry\n');
+            done();
+          }
+        );
+      });
+    });
+  });
+
   describe('data descriptor (STORE)', () => {
     it('should extract STORE with data descriptor and correct content', (done) => {
       extractAndCollect(path.join(DATA_DIR, 'store-data-descriptor.zip'), (err, results) => {

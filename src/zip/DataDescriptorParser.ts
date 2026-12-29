@@ -39,50 +39,73 @@ export function bufferIndexOf(buf: Buffer, sig: number[]): number {
 }
 
 /**
+ * Find the first structure signature (local header, central directory, end of
+ * central directory) at or after `from`, or -1 if there is none
+ */
+function indexOfStructureSignature(combined: Buffer, from: number): number {
+  const view = from > 0 ? combined.slice(from) : combined;
+  let found = -1;
+  for (const sig of [C.SIG_LOCAL_FILE, C.SIG_CENTRAL_DIR, C.SIG_END_OF_CENTRAL_DIR]) {
+    const pos = bufferIndexOf(view, sig);
+    if (pos >= 0 && (found < 0 || pos < found)) found = pos;
+  }
+  return found < 0 ? -1 : found + from;
+}
+
+/**
+ * Read the compressed size recorded in a data descriptor starting at `offset`
+ * (just after the optional signature)
+ */
+function readDescriptorCompressedSize(combined: Buffer, offset: number, isZip64: boolean): number {
+  if (isZip64) return combined.readUInt32LE(offset + 4) + combined.readUInt32LE(offset + 8) * 4294967296;
+  return combined.readUInt32LE(offset + 4);
+}
+
+/**
  * Find the boundary for DEFLATE data with data descriptor
  *
  * Scans for structure signatures (local header, central directory)
  * that indicate where the compressed data ends. The data descriptor
  * is located immediately before these signatures.
  *
+ * Compressed data can itself contain those signatures (for example a nested
+ * zip stored in deflate "stored" blocks), so a candidate is only accepted when
+ * the descriptor in front of it records a compressed size equal to the number
+ * of bytes before the descriptor.
+ *
  * @param combined Combined buffer of all compressed chunks
  * @param isZip64 Whether this is a ZIP64 entry (affects descriptor size)
  * @returns Boundary result or null if not found yet
  */
 export function findDeflateBoundary(combined: Buffer, isZip64: boolean): BoundaryResult | null {
-  // Look for next structure signature (definitive end markers)
-  let boundaryPos = -1;
-  for (const sig of [C.SIG_LOCAL_FILE, C.SIG_CENTRAL_DIR, C.SIG_END_OF_CENTRAL_DIR]) {
-    const pos = bufferIndexOf(combined, sig);
-    if (pos >= 0 && (boundaryPos < 0 || pos < boundaryPos)) {
-      boundaryPos = pos;
-    }
-  }
-
-  if (boundaryPos < 0) {
-    return null; // No boundary found yet
-  }
-
-  // Data descriptor is immediately before the boundary
   const descSize = isZip64 ? C.ZIP64_DATA_DESCRIPTOR_SIZE : C.DATA_DESCRIPTOR_SIZE;
 
-  // Check if data descriptor has optional signature
-  let descStart = boundaryPos - descSize;
-  let hasSignature = false;
-
-  if (descStart >= C.SIGNATURE_SIZE) {
-    // Check for data descriptor signature
-    if (combined[descStart - 4] === C.SIG_DATA_DESCRIPTOR[0] && combined[descStart - 3] === C.SIG_DATA_DESCRIPTOR[1] && combined[descStart - 2] === C.SIG_DATA_DESCRIPTOR[2] && combined[descStart - 1] === C.SIG_DATA_DESCRIPTOR[3]) {
-      descStart -= C.SIGNATURE_SIZE;
-      hasSignature = true;
+  let boundaryPos = indexOfStructureSignature(combined, 0);
+  while (boundaryPos >= 0) {
+    // Descriptor with the optional signature
+    const sigStart = boundaryPos - descSize - C.SIGNATURE_SIZE;
+    if (
+      sigStart >= 0 &&
+      combined[sigStart] === C.SIG_DATA_DESCRIPTOR[0] &&
+      combined[sigStart + 1] === C.SIG_DATA_DESCRIPTOR[1] &&
+      combined[sigStart + 2] === C.SIG_DATA_DESCRIPTOR[2] &&
+      combined[sigStart + 3] === C.SIG_DATA_DESCRIPTOR[3] &&
+      readDescriptorCompressedSize(combined, sigStart + C.SIGNATURE_SIZE, isZip64) === sigStart
+    ) {
+      return { dataEnd: sigStart, hasSignature: true };
     }
+
+    // Descriptor without a signature
+    const plainStart = boundaryPos - descSize;
+    if (plainStart >= 0 && readDescriptorCompressedSize(combined, plainStart, isZip64) === plainStart) {
+      return { dataEnd: plainStart, hasSignature: false };
+    }
+
+    // Signature inside the compressed data - keep looking
+    boundaryPos = indexOfStructureSignature(combined, boundaryPos + 1);
   }
 
-  if (descStart < 0) {
-    return null; // Not enough data
-  }
-
-  return { dataEnd: descStart, hasSignature };
+  return null; // No boundary found yet
 }
 
 /**

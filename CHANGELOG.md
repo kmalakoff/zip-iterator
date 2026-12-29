@@ -2,6 +2,12 @@
 
 All notable changes to zip-iterator are documented here.
 
+## [3.3.5] - 2026-12-28
+
+### Fixed
+
+- Entries written with a data descriptor no longer fail with "unexpected end of file" (or a truncated archive error) when the compressed data contains zip signatures, such as a nested zip archive inside a zip (#72).
+
 ## [3.3.3] - 2026-11-23
 
 ### Fixed

@@ -2,6 +2,12 @@
 
 All notable changes to zip-iterator are documented here.
 
+## [3.3.6] - 2026-12-28
+
+### Changed
+
+- Requires extract-base-iterator 3.5.2 or later, which rejects archive entries whose path or link target would leave the destination folder.
+
 ## [3.3.5] - 2026-12-28
 
 ### Fixed

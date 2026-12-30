@@ -6,4 +6,4 @@
  */
 
 export * from './types.ts';
-export { default } from './ZipIterator.ts';
+export { default } from './zip-iterator.ts';

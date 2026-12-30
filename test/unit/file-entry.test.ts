@@ -4,7 +4,7 @@ import { safeRm } from 'fs-remove-compat';
 import mkdirp from 'mkdirp-classic';
 import path from 'path';
 import url from 'url';
-import ZipFileEntry from '../../src/FileEntry.ts';
+import ZipFileEntry from '../../src/file-entry.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
 const target = path.join(__dirname, '..', '..', '.tmp', 'file-entry-error');

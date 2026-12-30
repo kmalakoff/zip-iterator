@@ -38,12 +38,12 @@
 import { EventEmitter } from 'events';
 import { BufferList, crc32, inflateRaw } from 'extract-base-iterator';
 import type Stream from 'stream';
-import { DeflateStreamHandler } from './compression/DeflateStream.ts';
-import { StoreHandler } from './compression/StoreStream.ts';
+import { DeflateStreamHandler } from './compression/deflate-stream.ts';
+import { StoreHandler } from './compression/store-stream.ts';
 import type { CompressionHandler } from './compression/types.ts';
 import * as C from './constants.ts';
-import { findDescriptorBoundary, findStoreDataEnd, getSafetyBufferSize } from './DataDescriptorParser.ts';
-import { createEntryStream, emitErrorToStream, emitStreamError } from './EntryEmitter.ts';
+import { findDescriptorBoundary, findStoreDataEnd, getSafetyBufferSize } from './data-descriptor-parser.ts';
+import { createEntryStream, emitErrorToStream, emitStreamError } from './entry-emitter.ts';
 import { type LocalFileHeader, parseDataDescriptor, parseLocalFileHeader } from './headers.ts';
 
 // =============================================================================

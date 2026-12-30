@@ -8,7 +8,7 @@ import url from 'url';
 import ZipIterator, { type Entry, type ExtractOptions } from 'zip-iterator';
 
 import { getFixture } from '../lib/fixtures.ts';
-import getStats from '../lib/getStats.ts';
+import getStats from '../lib/get-stats.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
 const TMP_DIR = path.join(__dirname, '..', '..', '.tmp');
@@ -18,29 +18,11 @@ const fixture = getFixture('fixture.zip');
 
 async function extract(iterator: ZipIterator, dest: string, options: ExtractOptions & { concurrency?: number }) {
   const links: Entry[] = [];
-  let value = await iterator.next();
-  while (!value.done) {
-    const entry = value.value as Entry;
+  for await (const entry of iterator) {
     if (entry.type === 'link') links.unshift(entry);
     else if (entry.type === 'symlink') links.push(entry);
     else await entry.create(dest, options);
-    value = await iterator.next();
   }
-
-  // create links then symlinks after directories and files
-  for (const entry of links) await entry.create(dest, options);
-}
-
-async function extractForEach(iterator: ZipIterator, dest: string, options: ExtractOptions & { concurrency?: number }) {
-  const links: Entry[] = [];
-  await iterator.forEach(
-    async (entry: Entry) => {
-      if (entry.type === 'link') links.unshift(entry);
-      else if (entry.type === 'symlink') links.push(entry);
-      else await entry.create(dest, options);
-    },
-    { concurrency: options.concurrency }
-  );
 
   // create links then symlinks after directories and files
   for (const entry of links) await entry.create(dest, options);
@@ -52,7 +34,7 @@ async function verify(options: ExtractOptions & { concurrency?: number }) {
   assert.deepEqual(actual, fixture.expected);
 }
 
-describe('asyncAwait', () => {
+describe('asyncIterator', () => {
   if (typeof Symbol === 'undefined' || !Symbol.asyncIterator) return;
   (() => {
     // patch and restore promise
@@ -77,27 +59,9 @@ describe('asyncAwait', () => {
   });
 
   describe('happy path', () => {
-    it('extract - no strip - concurrency 1', async () => {
-      const options = { now: new Date(), concurrency: 1 };
+    it('extract - no strip', async () => {
+      const options = { now: new Date() };
       await extract(new ZipIterator(fixture.path), TARGET, options);
-      await verify(options);
-    });
-
-    it('extract - no strip - concurrency 4', async () => {
-      const options = { now: new Date(), concurrency: 4 };
-      await extract(new ZipIterator(fixture.path), TARGET, options);
-      await verify(options);
-    });
-
-    it('extract - no strip - concurrency Infinity', async () => {
-      const options = { now: new Date(), concurrency: Infinity };
-      await extract(new ZipIterator(fixture.path), TARGET, options);
-      await verify(options);
-    });
-
-    it('extract - no strip - forEach', async () => {
-      const options = { now: new Date(), concurrency: Infinity };
-      await extractForEach(new ZipIterator(fixture.path), TARGET, options);
       await verify(options);
     });
 

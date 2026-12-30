@@ -8,8 +8,8 @@
 import type { CallFn } from 'call-once-fn';
 import once from 'call-once-fn';
 import { type DirectoryAttributes, DirectoryEntry, type FileAttributes, type LinkAttributes, LinkEntry, normalizePath, SymbolicLinkEntry, streamToString } from 'extract-base-iterator';
-import FileEntry from './FileEntry.ts';
-import parseExternalFileAttributes from './lib/parseExternalFileAttributes.ts';
+import FileEntry from './file-entry.ts';
+import parseExternalFileAttributes from './lib/parse-external-file-attributes.ts';
 import type { Entry, Lock } from './types.ts';
 import { MODE_DEFAULT_DIR, MODE_DEFAULT_FILE, S_IFDIR, S_IFLNK, S_IFREG } from './zip/constants.ts';
 import { findAsiInfo, findExtendedTimestamp } from './zip/extra-fields.ts';

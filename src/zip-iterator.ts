@@ -3,7 +3,7 @@ import fs from 'graceful-fs';
 import mkdirp from 'mkdirp-classic';
 import oo from 'on-one';
 import path from 'path';
-import createEntry from './createEntry.ts';
+import createEntry from './create-entry.ts';
 import type { Entry, ZipIteratorOptions } from './types.ts';
 import { type CentralDirMap, type LocalFileHeader, readCentralDirectory, ZipExtract } from './zip/index.ts';
 

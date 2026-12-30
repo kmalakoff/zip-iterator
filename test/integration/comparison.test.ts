@@ -131,59 +131,33 @@ function removeDir(dirPath: string): void {
   }
 }
 
-/**
- * Check if a native tool is available
- */
-function checkToolAvailable(checkCmd: string, callback: (available: boolean) => void): void {
-  exec(checkCmd, (err) => {
-    callback(!err);
-  });
-}
-
 describe('Comparison - zip-iterator vs native unzip', () => {
-  let toolAvailable = false;
-
   before((done) => {
-    // Check if native unzip is available
-    checkToolAvailable('which unzip', (available) => {
-      toolAvailable = available;
-      if (!available) {
-        console.log('    Skipping zip comparison tests - native unzip not available');
-        done();
-        return;
-      }
+    // Download zip file if not already present
+    downloadZipFile((err) => {
+      if (err) return done(err);
 
-      // Download zip file if not already present
-      downloadZipFile((err) => {
+      // Clean up previous extractions
+      removeDir(NATIVE_EXTRACT_DIR);
+      removeDir(ITERATOR_EXTRACT_DIR);
+
+      // Extract with native unzip
+      console.log('Extracting with native unzip...');
+      extractWithNative(ZIP_FILE, NATIVE_EXTRACT_DIR, (err) => {
         if (err) return done(err);
 
-        // Clean up previous extractions
-        removeDir(NATIVE_EXTRACT_DIR);
-        removeDir(ITERATOR_EXTRACT_DIR);
-
-        // Extract with native unzip
-        console.log('Extracting with native unzip...');
-        extractWithNative(ZIP_FILE, NATIVE_EXTRACT_DIR, (err) => {
+        // Extract with zip-iterator
+        console.log('Extracting with zip-iterator...');
+        extractWithZipIterator(ZIP_FILE, ITERATOR_EXTRACT_DIR, (err) => {
           if (err) return done(err);
-
-          // Extract with zip-iterator
-          console.log('Extracting with zip-iterator...');
-          extractWithZipIterator(ZIP_FILE, ITERATOR_EXTRACT_DIR, (err) => {
-            if (err) return done(err);
-            console.log('Both extractions complete');
-            done();
-          });
+          console.log('Both extractions complete');
+          done();
         });
       });
     });
   });
 
-  it('should extract identical files when comparing native unzip and zip-iterator', function (done) {
-    if (!toolAvailable) {
-      this.skip();
-      return;
-    }
-
+  it('should extract identical files when comparing native unzip and zip-iterator', (done) => {
     // Collect stats from both extractions
     console.log('Collecting stats from native extraction...');
     collectStats(NATIVE_EXTRACT_DIR, (err, nativeStats) => {

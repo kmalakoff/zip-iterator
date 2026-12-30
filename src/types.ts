@@ -5,10 +5,10 @@
 import type { ExtractOptions as BaseExtractOptions } from 'extract-base-iterator';
 
 export { DirectoryEntry, type ExtractOptions, LinkEntry, Lock, SymbolicLinkEntry } from 'extract-base-iterator';
-export { default as FileEntry } from './FileEntry.ts';
+export { default as FileEntry } from './file-entry.ts';
 
 import type { DirectoryEntry, LinkEntry, SymbolicLinkEntry } from 'extract-base-iterator';
-import type FileEntry from './FileEntry.ts';
+import type FileEntry from './file-entry.ts';
 
 // Zip-specific Entry union type with zip-specific FileEntry
 export type Entry = DirectoryEntry | FileEntry | LinkEntry | SymbolicLinkEntry;
